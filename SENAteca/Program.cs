@@ -13,7 +13,7 @@ class Program
 
     static LibroService libroService = new LibroService(libroRepository);
     static UsuarioService usuarioService = new UsuarioService(usuarioRepository);
-    static PrestamoService prestamoService = new PrestamoService(prestamoRepository);
+    static PrestamoService prestamoService = new PrestamoService(prestamoRepository, libroRepository, usuarioRepository);
 
        static void Main(string[] args)
     {
@@ -661,15 +661,14 @@ class Program
     static void CreateLoan()
     {
         Console.WriteLine("--- Crear préstamo ---");
-        Console.WriteLine("Aquí se creará un nuevo préstamo.");
-        Console.WriteLine();
-        Console.WriteLine("Validaciones sugeridas:");
-        Console.WriteLine("- El libro debe existir.");
-        Console.WriteLine("- El libro debe estar disponible.");
-        Console.WriteLine("- El usuario debe existir.");
-        Console.WriteLine("- El usuario debe estar activo.");
-        Console.WriteLine("- El usuario no debe tener préstamos vencidos.");
-        Console.WriteLine("- La fecha de devolución debe ser posterior a la fecha de préstamo.");
+        int idLibro = ReadOption("ID del libro: ");
+        int idUsuario = ReadOption("ID del usuario: ");
+        int dias = ReadOption("Días de préstamo: ");
+
+        Prestamo prestamo = new Prestamo(0, idLibro, idUsuario, DateTime.Now, DateTime.Now.AddDays(dias));
+        long id = prestamoService.RegistrarPrestamo(prestamo);
+
+        Console.WriteLine("Préstamo creado con ID: " + id + ". El libro quedó marcado como no disponible.");
         Pause();
     }
 
@@ -761,30 +760,10 @@ class Program
     {
         Console.WriteLine("--- Registrar devolución ---");
         int id = ReadOption("Ingrese el ID del préstamo: ");
-        Prestamo? prestamo = prestamoService.BuscarPorId(id);
 
-        if (prestamo == null)
-        {
-            Console.WriteLine("No se encontró un préstamo con el ID: " + id);
-        }
-        else if (prestamo.Estado == EstadoPrestamo.Devuelto)
-        {
-            Console.WriteLine("Ese préstamo ya fue devuelto.");
-        }
-        else
-        {
-            prestamo.Estado = EstadoPrestamo.Devuelto;
-            prestamo.FechaDevolucion = DateTime.Now;
+        prestamoService.RegistrarDevolucion(id);
 
-            // El libro vuelve a estar disponible
-            Libro? libro = libroService.BuscarPorId(prestamo.IdLibro);
-            if (libro != null)
-            {
-                libro.Disponible = true;
-            }
-
-            Console.WriteLine("Préstamo " + id + " marcado como devuelto. El libro quedó disponible.");
-        }
+        Console.WriteLine("Préstamo " + id + " marcado como devuelto. El libro quedó disponible.");
         Pause();
     }
 
@@ -1211,6 +1190,26 @@ class Program
         usuarioService.AgregarUsuario(usuario1);
         usuarioService.AgregarUsuario(usuario2);
         usuarioService.AgregarUsuario(usuario3);
+
+        
+        // ----- Préstamos (se registran con transacción) -----
+        DateTime hoy = DateTime.Now;
+
+        // Activo: libro 2 al usuario 1, hace 5 días, límite en 2 días
+        Prestamo prestamo1 = new Prestamo(0, libro2.Id, usuario1.Id, hoy.AddDays(-5), hoy.AddDays(2));
+        prestamoService.RegistrarPrestamo(prestamo1);
+
+        // Vencido: libro 4 al usuario 3, hace 20 días, el límite fue hace 6 días
+        Prestamo prestamo2 = new Prestamo(0, libro4.Id, usuario3.Id, hoy.AddDays(-20), hoy.AddDays(-6));
+        prestamoService.RegistrarPrestamo(prestamo2);
+
+        // Devuelto: libro 1 al usuario 1, se registra y luego se devuelve
+        Prestamo prestamo3 = new Prestamo(0, libro1.Id, usuario1.Id, hoy.AddDays(-30), hoy.AddDays(-16));
+        long idPrestamo3 = prestamoService.RegistrarPrestamo(prestamo3);
+        prestamoService.RegistrarDevolucion((int)idPrestamo3);
+
+        // Marca como Vencido los préstamos que ya pasaron su fecha límite
+        prestamoService.ActualizarEstados();
 
     }
         // ==================== MOSTRAR LISTAS ====================

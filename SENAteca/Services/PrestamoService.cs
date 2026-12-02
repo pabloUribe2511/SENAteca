@@ -1,10 +1,14 @@
 public class PrestamoService
 {
     private readonly IPrestamoRepository _repositorio;
+    private readonly ILibroRepository _libroRepositorio;
+    private readonly IUsuarioRepository _usuarioRepositorio;
 
-    public PrestamoService(IPrestamoRepository repositorio)
+    public PrestamoService(IPrestamoRepository repositorio, ILibroRepository libroRepositorio, IUsuarioRepository usuarioRepositorio)
     {
         _repositorio = repositorio;
+        _libroRepositorio = libroRepositorio;
+        _usuarioRepositorio = usuarioRepositorio;
     }
 
     // ----- Operaciones básicas -----
@@ -37,6 +41,62 @@ public class PrestamoService
         }
     }
 
+    // Valida las reglas de negocio y registra el préstamo (la transacción está en el repositorio)
+    public long RegistrarPrestamo(Prestamo prestamo)
+    {
+        Libro? libro = _libroRepositorio.ObtenerPorId(prestamo.IdLibro);
+        if (libro == null)
+        {
+            throw new DatoInvalidoException("El libro no existe.");
+        }
+        if (!libro.Disponible)
+        {
+            throw new LibroNoDisponibleException("El libro '" + libro.Titulo + "' no está disponible.");
+        }
+
+        Usuario? usuario = _usuarioRepositorio.ObtenerPorId(prestamo.IdUsuario);
+        if (usuario == null)
+        {
+            throw new DatoInvalidoException("El usuario no existe.");
+        }
+        if (!usuario.Activo)
+        {
+            throw new UsuarioInactivoException("El usuario " + usuario.Nombre + " está inactivo.");
+        }
+
+        // El usuario no puede tener préstamos vencidos
+        foreach (Prestamo existente in _repositorio.ObtenerTodos())
+        {
+            if (existente.IdUsuario == usuario.Id && existente.Estado == EstadoPrestamo.Vencido)
+            {
+                throw new BibliotecaException("El usuario tiene préstamos vencidos.");
+            }
+        }
+
+        if (prestamo.FechaLimite <= prestamo.FechaPrestamo)
+        {
+            throw new DatoInvalidoException("La fecha límite debe ser posterior a la fecha de préstamo.");
+        }
+
+        return _repositorio.RegistrarPrestamo(prestamo);
+    }
+
+    // Valida y registra la devolución (la transacción está en el repositorio)
+    public void RegistrarDevolucion(int prestamoId)
+    {
+        Prestamo? prestamo = _repositorio.ObtenerPorId(prestamoId);
+        if (prestamo == null)
+        {
+            throw new DatoInvalidoException("El préstamo no existe.");
+        }
+        if (prestamo.Estado == EstadoPrestamo.Devuelto)
+        {
+            throw new DatoInvalidoException("Ese préstamo ya fue devuelto.");
+        }
+
+        _repositorio.RegistrarDevolucion(prestamoId);
+    }
+    
     // ----- Búsqueda -----
 
     public List<Prestamo> BuscarPorEstado(EstadoPrestamo estado)

@@ -36,7 +36,7 @@ class Program
     }
 
     // ==================== MENÚ PRINCIPAL ====================
-    static void ShowMainMenu()
+       static void ShowMainMenu()
     {
         bool salir = false;
 
@@ -56,35 +56,52 @@ class Program
 
             int opcion = ReadOption("Seleccione una opción: ");
 
-            switch (opcion)
+            // Cualquier error de las opciones se captura aquí y se muestra un mensaje
+            try
             {
-                case 1:
-                    ShowBooksMenu();
-                    break;
-                case 2:
-                    ShowUsersMenu();
-                    break;
-                case 3:
-                    ShowLoansMenu();
-                    break;
-                case 4:
-                    ShowSearchReportsMenu();
-                    break;
-                case 5:
-                    ShowPersistenceMenu();
-                    break;
-                case 6:
-                    ConfirmExitAndSave();
-                    salir = true;
-                    break;
-                default:
-                    Console.WriteLine("Opción no válida. Intente de nuevo.");
-                    Pause();
-                    break;
+                switch (opcion)
+                {
+                    case 1:
+                        ShowBooksMenu();
+                        break;
+                    case 2:
+                        ShowUsersMenu();
+                        break;
+                    case 3:
+                        ShowLoansMenu();
+                        break;
+                    case 4:
+                        ShowSearchReportsMenu();
+                        break;
+                    case 5:
+                        ShowPersistenceMenu();
+                        break;
+                    case 6:
+                        ConfirmExitAndSave();
+                        salir = true;
+                        break;
+                    default:
+                        Console.WriteLine("Opción no válida. Intente de nuevo.");
+                        Pause();
+                        break;
+                }
+            }
+            catch (BibliotecaException ex)
+            {
+                // Errores de reglas de negocio (dato inválido, libro no disponible, etc.)
+                ShowError(ex.Message);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                // Código 19 = SQLITE_CONSTRAINT (dato duplicado, clave foránea, etc.)
+                ShowError(GetConstraintMessage(ex));
+            }
+            catch (SqliteException ex)
+            {
+                ShowError("Error en la base de datos: " + ex.Message);
             }
         }
     }
-
     // ==================== SUBMENÚS (por ahora solo "stubs") ====================
 
 
@@ -1151,5 +1168,31 @@ class Program
         Console.WriteLine();
         Console.WriteLine("Presione Enter para continuar...");
         Console.ReadLine();
+    }
+
+        // Muestra un mensaje de error y espera Enter
+    static void ShowError(string mensaje)
+    {
+        Console.WriteLine();
+        Console.WriteLine("Error: " + mensaje);
+        Pause();
+    }
+
+    // Convierte el error 19 de SQLite en un mensaje comprensible
+    static string GetConstraintMessage(SqliteException ex)
+    {
+        if (ex.Message.Contains("libros.isbn"))
+        {
+            return "Ya existe un libro con ese ISBN.";
+        }
+        if (ex.Message.Contains("usuarios.documento"))
+        {
+            return "Ya existe un usuario con ese documento.";
+        }
+        if (ex.Message.Contains("FOREIGN KEY"))
+        {
+            return "No se puede eliminar: el registro está relacionado con otros datos (por ejemplo, préstamos).";
+        }
+        return "Se violó una restricción de la base de datos.";
     }
 }

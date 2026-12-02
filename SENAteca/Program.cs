@@ -1123,7 +1123,7 @@ class Program
         }
         else
         {
-            Console.WriteLine("Los datos no se guardaron.");
+            Console.WriteLine("Los datos ya estaban guardados en la base de datos.");
         }
 
         Console.WriteLine("Saliendo de SENAteca... ¡Hasta pronto!");
@@ -1132,14 +1132,25 @@ class Program
     static void SaveData()
     {
         Console.WriteLine("--- Guardar datos ---");
-        Console.WriteLine("Aquí se guardarán los datos de libros, usuarios y préstamos.");
+        Console.WriteLine("Los datos se guardan automáticamente en SQLite cada vez que se registra, actualiza o elimina algo.");
+        Console.WriteLine("Archivo: " + database.RutaBd);
         Pause();
     }
 
     static void LoadData()
     {
         Console.WriteLine("--- Cargar datos ---");
-        Console.WriteLine("Aquí se cargarán los datos de libros, usuarios y préstamos guardados.");
+
+        if (libroService.ObtenerTodos().Count > 0 || usuarioService.ObtenerTodos().Count > 0)
+        {
+            Console.WriteLine("Ya hay datos guardados en la base de datos.");
+            Console.WriteLine("Use 'Reiniciar datos' si quiere cargar los datos de ejemplo.");
+        }
+        else
+        {
+            LoadSampleData();
+            Console.WriteLine("Se cargaron los datos de ejemplo.");
+        }
         Pause();
     }
 
@@ -1168,6 +1179,40 @@ class Program
         Pause();
     }
 
+    
+    // ==================== DATOS DE EJEMPLO ====================
+    // Inserta datos de ejemplo en la base de datos (usa los servicios)
+    static void LoadSampleData()
+    {
+        // ----- Libros -----
+        Libro libro1 = new Libro(0, "Cien años de soledad", "Gabriel García Márquez", 1967, "Novela");
+        libro1.Isbn = "978-0001";
+        Libro libro2 = new Libro(0, "El principito", "Antoine de Saint-Exupéry", 1943, "Fábula");
+        libro2.Isbn = "978-0002";
+        Libro libro3 = new Libro(0, "Don Quijote de la Mancha", "Miguel de Cervantes", 1605, "Novela");
+        libro3.Isbn = "978-0003";
+        Libro libro4 = new Libro(0, "Rayuela", "Julio Cortázar", 1963, "Novela");
+        libro4.Isbn = "978-0004";
+        Libro libro5 = new Libro(0, "El amor en los tiempos del cólera", "Gabriel García Márquez", 1985, "Novela");
+        libro5.Isbn = "978-0005";
+
+        libroService.AgregarLibro(libro1);
+        libroService.AgregarLibro(libro2);
+        libroService.AgregarLibro(libro3);
+        libroService.AgregarLibro(libro4);
+        libroService.AgregarLibro(libro5);
+
+        // ----- Usuarios -----
+        Usuario usuario1 = new Usuario(0, "Juan Pablo Uribe", "1001234567", "juan@correo.com");
+        Usuario usuario2 = new Usuario(0, "María Gómez", "1007654321", "maria@correo.com");
+        usuario2.Activo = false;   // inactivo
+        Usuario usuario3 = new Usuario(0, "Carlos Pérez", "1009998887", "carlos@correo.com");
+
+        usuarioService.AgregarUsuario(usuario1);
+        usuarioService.AgregarUsuario(usuario2);
+        usuarioService.AgregarUsuario(usuario3);
+
+    }
         // ==================== MOSTRAR LISTAS ====================
     static void PrintBooks(List<Libro> lista)
     {

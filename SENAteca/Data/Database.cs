@@ -78,4 +78,21 @@ public class Database
 
         command.ExecuteNonQuery();
     }
+
+
+        // Borra todos los registros (primero los préstamos, por las claves foráneas)
+    public void ReiniciarDatos()
+    {
+        using SqliteConnection connection = GetConnection();
+        using SqliteCommand command = connection.CreateCommand();
+
+        command.CommandText = @"
+            DELETE FROM prestamos;
+            DELETE FROM usuarios;
+            DELETE FROM libros;";
+
+        command.ExecuteNonQuery();
+    }
 }
+
+

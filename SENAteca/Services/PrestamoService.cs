@@ -1,105 +1,148 @@
 public class PrestamoService
 {
-    // Lista que guarda todos los préstamos del sistema
-    private List<Prestamo> prestamos = new List<Prestamo>();
+    private readonly IPrestamoRepository _repositorio;
+    private readonly ILibroRepository _libroRepositorio;
+    private readonly IUsuarioRepository _usuarioRepositorio;
 
-    // Agrega un préstamo a la lista
-    public void AgregarPrestamo(Prestamo prestamo)
+    public PrestamoService(IPrestamoRepository repositorio, ILibroRepository libroRepositorio, IUsuarioRepository usuarioRepositorio)
     {
-        prestamos.Add(prestamo);
+        _repositorio = repositorio;
+        _libroRepositorio = libroRepositorio;
+        _usuarioRepositorio = usuarioRepositorio;
     }
 
-    // Devuelve todos los préstamos
+    // ----- Operaciones básicas -----
+
     public List<Prestamo> ObtenerTodos()
     {
-        return prestamos;
+        return _repositorio.ObtenerTodos().ToList();
     }
-        // Busca un préstamo por su Id. Devuelve null si no existe
+
     public Prestamo? BuscarPorId(int id)
     {
-        foreach (Prestamo prestamo in prestamos)
-        {
-            if (prestamo.Id == id)
-            {
-                return prestamo;
-            }
-        }
-        return null;
+        return _repositorio.ObtenerPorId(id);
     }
 
-    // Elimina un préstamo de la lista
     public void EliminarPrestamo(Prestamo prestamo)
     {
-        prestamos.Remove(prestamo);
+        _repositorio.Eliminar(prestamo.Id);
     }
 
-    // Marca como Vencido los préstamos activos cuya fecha límite ya pasó
+    // Marca como Vencido (en la base de datos) los préstamos activos cuya fecha límite ya pasó
     public void ActualizarEstados()
     {
-        foreach (Prestamo prestamo in prestamos)
+        foreach (Prestamo prestamo in _repositorio.ObtenerTodos())
         {
             if (prestamo.Estado == EstadoPrestamo.Activo && prestamo.EstaVencido())
             {
                 prestamo.Estado = EstadoPrestamo.Vencido;
+                _repositorio.Actualizar(prestamo);
             }
         }
     }
-        // Devuelve los préstamos que tengan el estado indicado
+
+    // Valida las reglas de negocio y registra el préstamo (la transacción está en el repositorio)
+    public long RegistrarPrestamo(Prestamo prestamo)
+    {
+        Libro? libro = _libroRepositorio.ObtenerPorId(prestamo.IdLibro);
+        if (libro == null)
+        {
+            throw new DatoInvalidoException("El libro no existe.");
+        }
+        if (!libro.Disponible)
+        {
+            throw new LibroNoDisponibleException("El libro '" + libro.Titulo + "' no está disponible.");
+        }
+
+        Usuario? usuario = _usuarioRepositorio.ObtenerPorId(prestamo.IdUsuario);
+        if (usuario == null)
+        {
+            throw new DatoInvalidoException("El usuario no existe.");
+        }
+        if (!usuario.Activo)
+        {
+            throw new UsuarioInactivoException("El usuario " + usuario.Nombre + " está inactivo.");
+        }
+
+        // El usuario no puede tener préstamos vencidos
+        foreach (Prestamo existente in _repositorio.ObtenerTodos())
+        {
+            if (existente.IdUsuario == usuario.Id && existente.Estado == EstadoPrestamo.Vencido)
+            {
+                throw new BibliotecaException("El usuario tiene préstamos vencidos.");
+            }
+        }
+
+        if (prestamo.FechaLimite <= prestamo.FechaPrestamo)
+        {
+            throw new DatoInvalidoException("La fecha límite debe ser posterior a la fecha de préstamo.");
+        }
+
+        return _repositorio.RegistrarPrestamo(prestamo);
+    }
+
+    // Valida y registra la devolución (la transacción está en el repositorio)
+    public void RegistrarDevolucion(int prestamoId)
+    {
+        Prestamo? prestamo = _repositorio.ObtenerPorId(prestamoId);
+        if (prestamo == null)
+        {
+            throw new DatoInvalidoException("El préstamo no existe.");
+        }
+        if (prestamo.Estado == EstadoPrestamo.Devuelto)
+        {
+            throw new DatoInvalidoException("Ese préstamo ya fue devuelto.");
+        }
+
+        _repositorio.RegistrarDevolucion(prestamoId);
+    }
+    
+    // ----- Búsqueda -----
+
     public List<Prestamo> BuscarPorEstado(EstadoPrestamo estado)
     {
-        List<Prestamo> resultado = new List<Prestamo>();
-        foreach (Prestamo prestamo in prestamos)
-        {
-            if (prestamo.Estado == estado)
-            {
-                resultado.Add(prestamo);
-            }
-        }
-        return resultado;
+        return _repositorio.ObtenerTodos().Where(p => p.Estado == estado).ToList();
     }
-        // Devuelve una copia ordenada por fecha límite (la más próxima primero)
+
+    // ----- Ordenación -----
+
     public List<Prestamo> OrdenarPorFechaLimite()
     {
-        List<Prestamo> copia = new List<Prestamo>(prestamos);
-        copia.Sort((a, b) => a.FechaLimite.CompareTo(b.FechaLimite));
-        return copia;
+        return _repositorio.ObtenerTodos().OrderBy(p => p.FechaLimite).ToList();
     }
 
     // ----- KPIs -----
+
     public int TotalPrestamos()
     {
-        return prestamos.Count;
+        return _repositorio.ObtenerTodos().Count;
     }
 
+    // Estos tres se resuelven con COUNT(*) y ExecuteScalar en el repositorio
     public int TotalActivos()
     {
-        return BuscarPorEstado(EstadoPrestamo.Activo).Count;
+        return (int)_repositorio.ContarPorEstado(EstadoPrestamo.Activo);
     }
 
     public int TotalVencidos()
     {
-        return BuscarPorEstado(EstadoPrestamo.Vencido).Count;
+        return (int)_repositorio.ContarPorEstado(EstadoPrestamo.Vencido);
     }
 
     public int TotalDevueltos()
     {
-        return BuscarPorEstado(EstadoPrestamo.Devuelto).Count;
+        return (int)_repositorio.ContarPorEstado(EstadoPrestamo.Devuelto);
     }
 
-    // Promedio de días de todos los préstamos
     public double PromedioDiasPrestamo()
     {
-        if (prestamos.Count == 0)
+        List<Prestamo> lista = ObtenerTodos();
+
+        if (lista.Count == 0)
         {
             return 0;
         }
 
-        int suma = 0;
-        foreach (Prestamo prestamo in prestamos)
-        {
-            suma += prestamo.DiasTranscurridos();
-        }
-
-        return (double)suma / prestamos.Count;
+        return lista.Average(p => p.DiasTranscurridos());
     }
 }

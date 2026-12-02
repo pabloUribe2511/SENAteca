@@ -1,24 +1,42 @@
 ﻿using System;
+using Microsoft.Data.Sqlite;
 
 class Program
 
 {
-        // Instancias de los servicios (se crean una sola vez)
-    static LibroService libroService = new LibroService();
-    static UsuarioService usuarioService = new UsuarioService();
-    static PrestamoService prestamoService = new PrestamoService();
+    // Base de datos, repositorios y servicios
+    static Database database = new Database();
 
-    static void Main(string[] args)
+    static ILibroRepository libroRepository = new LibroRepository(database);
+    static IUsuarioRepository usuarioRepository = new UsuarioRepository(database);
+    static IPrestamoRepository prestamoRepository = new PrestamoRepository(database);
+
+    static LibroService libroService = new LibroService(libroRepository);
+    static UsuarioService usuarioService = new UsuarioService(usuarioRepository);
+    static PrestamoService prestamoService = new PrestamoService(prestamoRepository, libroRepository, usuarioRepository);
+
+       static void Main(string[] args)
     {
         // Permite mostrar tildes y ñ correctamente en la consola
         Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-        LoadSampleData();
+        // Crea las tablas si todavía no existen
+        try
+        {
+            database.Initialize();
+            prestamoService.ActualizarEstados();   // marca como vencidos los préstamos que ya pasaron su fecha límite
+        }
+        catch (SqliteException ex)
+        {
+            Console.WriteLine("No se pudo iniciar la base de datos: " + ex.Message);
+            return;
+        }
+
         ShowMainMenu();
     }
 
     // ==================== MENÚ PRINCIPAL ====================
-    static void ShowMainMenu()
+       static void ShowMainMenu()
     {
         bool salir = false;
 
@@ -38,35 +56,52 @@ class Program
 
             int opcion = ReadOption("Seleccione una opción: ");
 
-            switch (opcion)
+            // Cualquier error de las opciones se captura aquí y se muestra un mensaje
+            try
             {
-                case 1:
-                    ShowBooksMenu();
-                    break;
-                case 2:
-                    ShowUsersMenu();
-                    break;
-                case 3:
-                    ShowLoansMenu();
-                    break;
-                case 4:
-                    ShowSearchReportsMenu();
-                    break;
-                case 5:
-                    ShowPersistenceMenu();
-                    break;
-                case 6:
-                    ConfirmExitAndSave();
-                    salir = true;
-                    break;
-                default:
-                    Console.WriteLine("Opción no válida. Intente de nuevo.");
-                    Pause();
-                    break;
+                switch (opcion)
+                {
+                    case 1:
+                        ShowBooksMenu();
+                        break;
+                    case 2:
+                        ShowUsersMenu();
+                        break;
+                    case 3:
+                        ShowLoansMenu();
+                        break;
+                    case 4:
+                        ShowSearchReportsMenu();
+                        break;
+                    case 5:
+                        ShowPersistenceMenu();
+                        break;
+                    case 6:
+                        ConfirmExitAndSave();
+                        salir = true;
+                        break;
+                    default:
+                        Console.WriteLine("Opción no válida. Intente de nuevo.");
+                        Pause();
+                        break;
+                }
+            }
+            catch (BibliotecaException ex)
+            {
+                // Errores de reglas de negocio (dato inválido, libro no disponible, etc.)
+                ShowError(ex.Message);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                // Código 19 = SQLITE_CONSTRAINT (dato duplicado, clave foránea, etc.)
+                ShowError(GetConstraintMessage(ex));
+            }
+            catch (SqliteException ex)
+            {
+                ShowError("Error en la base de datos: " + ex.Message);
             }
         }
     }
-
     // ==================== SUBMENÚS (por ahora solo "stubs") ====================
 
 
@@ -122,7 +157,16 @@ class Program
     static void RegisterBook()
     {
         Console.WriteLine("--- Registrar libro ---");
-        Console.WriteLine("Aquí se registrará un nuevo libro (título, autor, año, categoría).");
+
+        Libro libro = new Libro();
+        libro.Isbn = ReadText("ISBN: ");
+        libro.Titulo = ReadText("Título: ");
+        libro.Autor = ReadText("Autor: ");
+        libro.Anio = ReadOption("Año: ");
+        libro.Categoria = ReadText("Categoría: ");
+
+        long id = libroService.AgregarLibro(libro);
+        Console.WriteLine("Libro registrado con ID: " + id);
         Pause();
     }
 
@@ -273,21 +317,61 @@ class Program
     static void EditBookTitle()
     {
         Console.WriteLine("--- Editar título ---");
-        Console.WriteLine("Aquí se editará el título del libro seleccionado.");
+        int id = ReadOption("Ingrese el ID del libro: ");
+        Libro? libro = libroService.BuscarPorId(id);
+
+        if (libro == null)
+        {
+            Console.WriteLine("No se encontró un libro con el ID: " + id);
+        }
+        else
+        {
+            Console.WriteLine("Título actual: " + libro.Titulo);
+            libro.Titulo = ReadText("Nuevo título: ");
+            libroService.ActualizarLibro(libro);
+            Console.WriteLine("Título actualizado.");
+        }
         Pause();
     }
 
     static void EditBookAuthor()
     {
         Console.WriteLine("--- Editar autor ---");
-        Console.WriteLine("Aquí se editará el autor del libro seleccionado.");
+        int id = ReadOption("Ingrese el ID del libro: ");
+        Libro? libro = libroService.BuscarPorId(id);
+
+        if (libro == null)
+        {
+            Console.WriteLine("No se encontró un libro con el ID: " + id);
+        }
+        else
+        {
+            Console.WriteLine("Autor actual: " + libro.Autor);
+            libro.Autor = ReadText("Nuevo autor: ");
+            libroService.ActualizarLibro(libro);
+            Console.WriteLine("Autor actualizado.");
+        }
         Pause();
     }
 
     static void EditBookYearCategory()
     {
         Console.WriteLine("--- Editar año / categoría ---");
-        Console.WriteLine("Aquí se editará el año y la categoría del libro seleccionado.");
+        int id = ReadOption("Ingrese el ID del libro: ");
+        Libro? libro = libroService.BuscarPorId(id);
+
+        if (libro == null)
+        {
+            Console.WriteLine("No se encontró un libro con el ID: " + id);
+        }
+        else
+        {
+            Console.WriteLine("Año actual: " + libro.Anio + " | Categoría actual: " + libro.Categoria);
+            libro.Anio = ReadOption("Nuevo año: ");
+            libro.Categoria = ReadText("Nueva categoría: ");
+            libroService.ActualizarLibro(libro);
+            Console.WriteLine("Año y categoría actualizados.");
+        }
         Pause();
     }
 
@@ -343,10 +427,16 @@ class Program
     static void RegisterUser()
     {
         Console.WriteLine("--- Registrar usuario ---");
-        Console.WriteLine("Aquí se registrará un nuevo usuario (nombre, documento, contacto).");
+
+        Usuario usuario = new Usuario();
+        usuario.Nombre = ReadText("Nombre: ");
+        usuario.Documento = ReadText("Documento: ");
+        usuario.Contacto = ReadText("Contacto: ");
+
+        long id = usuarioService.AgregarUsuario(usuario);
+        Console.WriteLine("Usuario registrado con ID: " + id);
         Pause();
     }
-
     static void ListUsers()
     {
         Console.WriteLine("--- Listar usuarios ---");
@@ -418,21 +508,67 @@ class Program
     static void EditUserName()
     {
         Console.WriteLine("--- Editar nombre ---");
-        Console.WriteLine("Aquí se editará el nombre del usuario seleccionado.");
+        int id = ReadOption("Ingrese el ID del usuario: ");
+        Usuario? usuario = usuarioService.BuscarPorId(id);
+
+        if (usuario == null)
+        {
+            Console.WriteLine("No se encontró un usuario con el ID: " + id);
+        }
+        else
+        {
+            Console.WriteLine("Nombre actual: " + usuario.Nombre);
+            usuario.Nombre = ReadText("Nuevo nombre: ");
+            usuarioService.ActualizarUsuario(usuario);
+            Console.WriteLine("Nombre actualizado.");
+        }
         Pause();
     }
 
     static void EditUserContact()
     {
         Console.WriteLine("--- Editar contacto ---");
-        Console.WriteLine("Aquí se editará el contacto del usuario seleccionado.");
+        int id = ReadOption("Ingrese el ID del usuario: ");
+        Usuario? usuario = usuarioService.BuscarPorId(id);
+
+        if (usuario == null)
+        {
+            Console.WriteLine("No se encontró un usuario con el ID: " + id);
+        }
+        else
+        {
+            Console.WriteLine("Contacto actual: " + usuario.Contacto);
+            usuario.Contacto = ReadText("Nuevo contacto: ");
+            usuarioService.ActualizarUsuario(usuario);
+            Console.WriteLine("Contacto actualizado.");
+        }
         Pause();
     }
 
     static void ToggleUserActiveStatus()
     {
         Console.WriteLine("--- Activar / desactivar usuario ---");
-        Console.WriteLine("Aquí se cambiará el estado del usuario (activo o inactivo).");
+        int id = ReadOption("Ingrese el ID del usuario: ");
+        Usuario? usuario = usuarioService.BuscarPorId(id);
+
+        if (usuario == null)
+        {
+            Console.WriteLine("No se encontró un usuario con el ID: " + id);
+        }
+        else
+        {
+            usuario.Activo = !usuario.Activo;   // si estaba activo pasa a inactivo, y al revés
+            usuarioService.ActualizarUsuario(usuario);
+
+            if (usuario.Activo)
+            {
+                Console.WriteLine("El usuario " + usuario.Nombre + " ahora está ACTIVO.");
+            }
+            else
+            {
+                Console.WriteLine("El usuario " + usuario.Nombre + " ahora está INACTIVO.");
+            }
+        }
         Pause();
     }
 
@@ -525,15 +661,14 @@ class Program
     static void CreateLoan()
     {
         Console.WriteLine("--- Crear préstamo ---");
-        Console.WriteLine("Aquí se creará un nuevo préstamo.");
-        Console.WriteLine();
-        Console.WriteLine("Validaciones sugeridas:");
-        Console.WriteLine("- El libro debe existir.");
-        Console.WriteLine("- El libro debe estar disponible.");
-        Console.WriteLine("- El usuario debe existir.");
-        Console.WriteLine("- El usuario debe estar activo.");
-        Console.WriteLine("- El usuario no debe tener préstamos vencidos.");
-        Console.WriteLine("- La fecha de devolución debe ser posterior a la fecha de préstamo.");
+        int idLibro = ReadOption("ID del libro: ");
+        int idUsuario = ReadOption("ID del usuario: ");
+        int dias = ReadOption("Días de préstamo: ");
+
+        Prestamo prestamo = new Prestamo(0, idLibro, idUsuario, DateTime.Now, DateTime.Now.AddDays(dias));
+        long id = prestamoService.RegistrarPrestamo(prestamo);
+
+        Console.WriteLine("Préstamo creado con ID: " + id + ". El libro quedó marcado como no disponible.");
         Pause();
     }
 
@@ -625,30 +760,10 @@ class Program
     {
         Console.WriteLine("--- Registrar devolución ---");
         int id = ReadOption("Ingrese el ID del préstamo: ");
-        Prestamo? prestamo = prestamoService.BuscarPorId(id);
 
-        if (prestamo == null)
-        {
-            Console.WriteLine("No se encontró un préstamo con el ID: " + id);
-        }
-        else if (prestamo.Estado == EstadoPrestamo.Devuelto)
-        {
-            Console.WriteLine("Ese préstamo ya fue devuelto.");
-        }
-        else
-        {
-            prestamo.Estado = EstadoPrestamo.Devuelto;
-            prestamo.FechaDevolucion = DateTime.Now;
+        prestamoService.RegistrarDevolucion(id);
 
-            // El libro vuelve a estar disponible
-            Libro? libro = libroService.BuscarPorId(prestamo.IdLibro);
-            if (libro != null)
-            {
-                libro.Disponible = true;
-            }
-
-            Console.WriteLine("Préstamo " + id + " marcado como devuelto. El libro quedó disponible.");
-        }
+        Console.WriteLine("Préstamo " + id + " marcado como devuelto. El libro quedó disponible.");
         Pause();
     }
 
@@ -987,7 +1102,7 @@ class Program
         }
         else
         {
-            Console.WriteLine("Los datos no se guardaron.");
+            Console.WriteLine("Los datos ya estaban guardados en la base de datos.");
         }
 
         Console.WriteLine("Saliendo de SENAteca... ¡Hasta pronto!");
@@ -996,14 +1111,25 @@ class Program
     static void SaveData()
     {
         Console.WriteLine("--- Guardar datos ---");
-        Console.WriteLine("Aquí se guardarán los datos de libros, usuarios y préstamos.");
+        Console.WriteLine("Los datos se guardan automáticamente en SQLite cada vez que se registra, actualiza o elimina algo.");
+        Console.WriteLine("Archivo: " + database.RutaBd);
         Pause();
     }
 
     static void LoadData()
     {
         Console.WriteLine("--- Cargar datos ---");
-        Console.WriteLine("Aquí se cargarán los datos de libros, usuarios y préstamos guardados.");
+
+        if (libroService.ObtenerTodos().Count > 0 || usuarioService.ObtenerTodos().Count > 0)
+        {
+            Console.WriteLine("Ya hay datos guardados en la base de datos.");
+            Console.WriteLine("Use 'Reiniciar datos' si quiere cargar los datos de ejemplo.");
+        }
+        else
+        {
+            LoadSampleData();
+            Console.WriteLine("Se cargaron los datos de ejemplo.");
+        }
         Pause();
     }
 
@@ -1021,7 +1147,8 @@ class Program
 
         if (ConfirmResetData())
         {
-            Console.WriteLine("Aquí se reiniciarán todos los datos del sistema.");
+            database.ReiniciarDatos();
+            Console.WriteLine("Se eliminaron todos los libros, usuarios y préstamos.");
         }
         else
         {
@@ -1030,23 +1157,22 @@ class Program
 
         Pause();
     }
-        // ==================== DATOS DE PRUEBA PARA LOS SERVICIOS ====================
+
+    
+    // ==================== DATOS DE EJEMPLO ====================
+    // Inserta datos de ejemplo en la base de datos (usa los servicios)
     static void LoadSampleData()
     {
-        DateTime hoy = DateTime.Now;
-
         // ----- Libros -----
-        Libro libro1 = new Libro(1, "Cien años de soledad", "Gabriel García Márquez", 1967, "Novela");
+        Libro libro1 = new Libro(0, "Cien años de soledad", "Gabriel García Márquez", 1967, "Novela");
         libro1.Isbn = "978-0001";
-        Libro libro2 = new Libro(2, "El principito", "Antoine de Saint-Exupéry", 1943, "Fábula");
+        Libro libro2 = new Libro(0, "El principito", "Antoine de Saint-Exupéry", 1943, "Fábula");
         libro2.Isbn = "978-0002";
-        libro2.Disponible = false;   // prestado
-        Libro libro3 = new Libro(3, "Don Quijote de la Mancha", "Miguel de Cervantes", 1605, "Novela");
+        Libro libro3 = new Libro(0, "Don Quijote de la Mancha", "Miguel de Cervantes", 1605, "Novela");
         libro3.Isbn = "978-0003";
-        Libro libro4 = new Libro(4, "Rayuela", "Julio Cortázar", 1963, "Novela");
+        Libro libro4 = new Libro(0, "Rayuela", "Julio Cortázar", 1963, "Novela");
         libro4.Isbn = "978-0004";
-        libro4.Disponible = false;   // prestado
-        Libro libro5 = new Libro(5, "El amor en los tiempos del cólera", "Gabriel García Márquez", 1985, "Novela");
+        Libro libro5 = new Libro(0, "El amor en los tiempos del cólera", "Gabriel García Márquez", 1985, "Novela");
         libro5.Isbn = "978-0005";
 
         libroService.AgregarLibro(libro1);
@@ -1056,34 +1182,36 @@ class Program
         libroService.AgregarLibro(libro5);
 
         // ----- Usuarios -----
-        Usuario usuario1 = new Usuario(1, "Juan Pablo Uribe", "1001234567", "juan@correo.com");
-        Usuario usuario2 = new Usuario(2, "María Gómez", "1007654321", "maria@correo.com");
+        Usuario usuario1 = new Usuario(0, "Juan Pablo Uribe", "1001234567", "juan@correo.com");
+        Usuario usuario2 = new Usuario(0, "María Gómez", "1007654321", "maria@correo.com");
         usuario2.Activo = false;   // inactivo
-        Usuario usuario3 = new Usuario(3, "Carlos Pérez", "1009998887", "carlos@correo.com");
+        Usuario usuario3 = new Usuario(0, "Carlos Pérez", "1009998887", "carlos@correo.com");
 
         usuarioService.AgregarUsuario(usuario1);
         usuarioService.AgregarUsuario(usuario2);
         usuarioService.AgregarUsuario(usuario3);
 
-        // ----- Préstamos -----
+        
+        // ----- Préstamos (se registran con transacción) -----
+        DateTime hoy = DateTime.Now;
+
         // Activo: libro 2 al usuario 1, hace 5 días, límite en 2 días
-        Prestamo prestamo1 = new Prestamo(1, 2, 1, hoy.AddDays(-5), hoy.AddDays(2));
+        Prestamo prestamo1 = new Prestamo(0, libro2.Id, usuario1.Id, hoy.AddDays(-5), hoy.AddDays(2));
+        prestamoService.RegistrarPrestamo(prestamo1);
 
         // Vencido: libro 4 al usuario 3, hace 20 días, el límite fue hace 6 días
-        Prestamo prestamo2 = new Prestamo(2, 4, 3, hoy.AddDays(-20), hoy.AddDays(-6));
+        Prestamo prestamo2 = new Prestamo(0, libro4.Id, usuario3.Id, hoy.AddDays(-20), hoy.AddDays(-6));
+        prestamoService.RegistrarPrestamo(prestamo2);
 
-        // Devuelto: libro 1 al usuario 2, devuelto hace 20 días
-        Prestamo prestamo3 = new Prestamo(3, 1, 2, hoy.AddDays(-30), hoy.AddDays(-16));
-        prestamo3.Estado = EstadoPrestamo.Devuelto;
-        prestamo3.FechaDevolucion = hoy.AddDays(-20);
+        // Devuelto: libro 1 al usuario 1, se registra y luego se devuelve
+        Prestamo prestamo3 = new Prestamo(0, libro1.Id, usuario1.Id, hoy.AddDays(-30), hoy.AddDays(-16));
+        long idPrestamo3 = prestamoService.RegistrarPrestamo(prestamo3);
+        prestamoService.RegistrarDevolucion((int)idPrestamo3);
 
-        prestamoService.AgregarPrestamo(prestamo1);
-        prestamoService.AgregarPrestamo(prestamo2);
-        prestamoService.AgregarPrestamo(prestamo3);
         // Marca como Vencido los préstamos que ya pasaron su fecha límite
         prestamoService.ActualizarEstados();
+
     }
-    
         // ==================== MOSTRAR LISTAS ====================
     static void PrintBooks(List<Libro> lista)
     {
@@ -1186,5 +1314,31 @@ class Program
         Console.WriteLine();
         Console.WriteLine("Presione Enter para continuar...");
         Console.ReadLine();
+    }
+
+        // Muestra un mensaje de error y espera Enter
+    static void ShowError(string mensaje)
+    {
+        Console.WriteLine();
+        Console.WriteLine("Error: " + mensaje);
+        Pause();
+    }
+
+    // Convierte el error 19 de SQLite en un mensaje comprensible
+    static string GetConstraintMessage(SqliteException ex)
+    {
+        if (ex.Message.Contains("libros.isbn"))
+        {
+            return "Ya existe un libro con ese ISBN.";
+        }
+        if (ex.Message.Contains("usuarios.documento"))
+        {
+            return "Ya existe un usuario con ese documento.";
+        }
+        if (ex.Message.Contains("FOREIGN KEY"))
+        {
+            return "No se puede eliminar: el registro está relacionado con otros datos (por ejemplo, préstamos).";
+        }
+        return "Se violó una restricción de la base de datos.";
     }
 }

@@ -61,6 +61,19 @@ public class Database
                 contacto TEXT NOT NULL DEFAULT '',
                 activo INTEGER NOT NULL DEFAULT 1 CHECK(activo IN (0, 1))
             ) STRICT;
+
+            
+            CREATE TABLE IF NOT EXISTS prestamos (
+                id INTEGER PRIMARY KEY,
+                libro_id INTEGER NOT NULL,
+                usuario_id INTEGER NOT NULL,
+                fecha_prestamo TEXT NOT NULL,
+                fecha_limite TEXT NOT NULL,
+                fecha_devolucion TEXT,
+                estado TEXT NOT NULL DEFAULT 'Activo' CHECK(estado IN ('Activo', 'Devuelto', 'Vencido')),
+                FOREIGN KEY (libro_id) REFERENCES libros(id),
+                FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+            ) STRICT;
         ";
 
         command.ExecuteNonQuery();

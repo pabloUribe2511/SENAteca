@@ -1,19 +1,36 @@
 ﻿using System;
+using Microsoft.Data.Sqlite;
 
 class Program
 
 {
-        // Instancias de los servicios (se crean una sola vez)
-    static LibroService libroService = new LibroService();
-    static UsuarioService usuarioService = new UsuarioService();
-    static PrestamoService prestamoService = new PrestamoService();
+    // Base de datos, repositorios y servicios
+    static Database database = new Database();
 
-    static void Main(string[] args)
+    static ILibroRepository libroRepository = new LibroRepository(database);
+    static IUsuarioRepository usuarioRepository = new UsuarioRepository(database);
+    static IPrestamoRepository prestamoRepository = new PrestamoRepository(database);
+
+    static LibroService libroService = new LibroService(libroRepository);
+    static UsuarioService usuarioService = new UsuarioService();      // se cambia en el commit 3
+    static PrestamoService prestamoService = new PrestamoService();   // se cambia en el commit 4
+
+       static void Main(string[] args)
     {
         // Permite mostrar tildes y ñ correctamente en la consola
         Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-        LoadSampleData();
+        // Crea las tablas si todavía no existen
+        try
+        {
+            database.Initialize();
+        }
+        catch (SqliteException ex)
+        {
+            Console.WriteLine("No se pudo iniciar la base de datos: " + ex.Message);
+            return;
+        }
+
         ShowMainMenu();
     }
 

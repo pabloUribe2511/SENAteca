@@ -661,15 +661,14 @@ class Program
     static void CreateLoan()
     {
         Console.WriteLine("--- Crear préstamo ---");
-        Console.WriteLine("Aquí se creará un nuevo préstamo.");
-        Console.WriteLine();
-        Console.WriteLine("Validaciones sugeridas:");
-        Console.WriteLine("- El libro debe existir.");
-        Console.WriteLine("- El libro debe estar disponible.");
-        Console.WriteLine("- El usuario debe existir.");
-        Console.WriteLine("- El usuario debe estar activo.");
-        Console.WriteLine("- El usuario no debe tener préstamos vencidos.");
-        Console.WriteLine("- La fecha de devolución debe ser posterior a la fecha de préstamo.");
+        int idLibro = ReadOption("ID del libro: ");
+        int idUsuario = ReadOption("ID del usuario: ");
+        int dias = ReadOption("Días de préstamo: ");
+
+        Prestamo prestamo = new Prestamo(0, idLibro, idUsuario, DateTime.Now, DateTime.Now.AddDays(dias));
+        long id = prestamoService.RegistrarPrestamo(prestamo);
+
+        Console.WriteLine("Préstamo creado con ID: " + id + ". El libro quedó marcado como no disponible.");
         Pause();
     }
 
@@ -761,30 +760,10 @@ class Program
     {
         Console.WriteLine("--- Registrar devolución ---");
         int id = ReadOption("Ingrese el ID del préstamo: ");
-        Prestamo? prestamo = prestamoService.BuscarPorId(id);
 
-        if (prestamo == null)
-        {
-            Console.WriteLine("No se encontró un préstamo con el ID: " + id);
-        }
-        else if (prestamo.Estado == EstadoPrestamo.Devuelto)
-        {
-            Console.WriteLine("Ese préstamo ya fue devuelto.");
-        }
-        else
-        {
-            prestamo.Estado = EstadoPrestamo.Devuelto;
-            prestamo.FechaDevolucion = DateTime.Now;
+        prestamoService.RegistrarDevolucion(id);
 
-            // El libro vuelve a estar disponible
-            Libro? libro = libroService.BuscarPorId(prestamo.IdLibro);
-            if (libro != null)
-            {
-                libro.Disponible = true;
-            }
-
-            Console.WriteLine("Préstamo " + id + " marcado como devuelto. El libro quedó disponible.");
-        }
+        Console.WriteLine("Préstamo " + id + " marcado como devuelto. El libro quedó disponible.");
         Pause();
     }
 

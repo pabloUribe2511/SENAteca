@@ -12,7 +12,7 @@ class Program
     static IPrestamoRepository prestamoRepository = new PrestamoRepository(database);
 
     static LibroService libroService = new LibroService(libroRepository);
-    static UsuarioService usuarioService = new UsuarioService();      // se cambia en el commit 3
+    static UsuarioService usuarioService = new UsuarioService(usuarioRepository);
     static PrestamoService prestamoService = new PrestamoService();   // se cambia en el commit 4
 
        static void Main(string[] args)

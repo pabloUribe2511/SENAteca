@@ -1,92 +1,92 @@
 public class UsuarioService
 {
-    // Lista que guarda todos los usuarios del sistema
-    private List<Usuario> usuarios = new List<Usuario>();
+    private readonly IUsuarioRepository _repositorio;
 
-    // Agrega un usuario a la lista
-    public void AgregarUsuario(Usuario usuario)
+    public UsuarioService(IUsuarioRepository repositorio)
     {
-        usuarios.Add(usuario);
+        _repositorio = repositorio;
     }
 
-    // Devuelve todos los usuarios
+    // ----- Operaciones básicas -----
+
+    public long AgregarUsuario(Usuario usuario)
+    {
+        ValidarUsuario(usuario);
+        long id = _repositorio.Crear(usuario);
+        usuario.Id = (int)id;
+        return id;
+    }
+
     public List<Usuario> ObtenerTodos()
     {
-        return usuarios;
+        return _repositorio.ObtenerTodos().ToList();
     }
-        // Busca un usuario por su Id. Devuelve null si no existe
+
     public Usuario? BuscarPorId(int id)
     {
-        foreach (Usuario usuario in usuarios)
-        {
-            if (usuario.Id == id)
-            {
-                return usuario;
-            }
-        }
-        return null;
+        return _repositorio.ObtenerPorId(id);
     }
 
-    // Elimina un usuario de la lista
+    public void ActualizarUsuario(Usuario usuario)
+    {
+        ValidarUsuario(usuario);
+        _repositorio.Actualizar(usuario);
+    }
+
     public void EliminarUsuario(Usuario usuario)
     {
-        usuarios.Remove(usuario);
-    }
-        // Busca un usuario por documento exacto
-    public Usuario? BuscarPorDocumento(string documento)
-    {
-        foreach (Usuario usuario in usuarios)
-        {
-            if (usuario.Documento == documento)
-            {
-                return usuario;
-            }
-        }
-        return null;
+        _repositorio.Eliminar(usuario.Id);
     }
 
-    // Busca usuarios cuyo nombre contenga el texto (sin importar mayúsculas)
+    // ----- Búsquedas -----
+
+    public Usuario? BuscarPorDocumento(string documento)
+    {
+        return _repositorio.ObtenerTodos().FirstOrDefault(u => u.Documento == documento);
+    }
+
     public List<Usuario> BuscarPorNombre(string texto)
     {
-        List<Usuario> resultado = new List<Usuario>();
-        foreach (Usuario usuario in usuarios)
-        {
-            if (usuario.Nombre.ToLower().Contains(texto.ToLower()))
-            {
-                resultado.Add(usuario);
-            }
-        }
-        return resultado;
+        return _repositorio.ObtenerTodos()
+            .Where(u => u.Nombre.ToLower().Contains(texto.ToLower()))
+            .ToList();
     }
-        // Devuelve una copia de la lista ordenada por nombre (A-Z)
+
+    // ----- Ordenación -----
+
     public List<Usuario> OrdenarPorNombre()
     {
-        List<Usuario> copia = new List<Usuario>(usuarios);
-        copia.Sort((a, b) => string.Compare(a.Nombre, b.Nombre));
-        return copia;
+        return _repositorio.ObtenerTodos().OrderBy(u => u.Nombre).ToList();
     }
 
     // ----- KPIs -----
+
     public int TotalUsuarios()
     {
-        return usuarios.Count;
+        return _repositorio.ObtenerTodos().Count;
     }
 
     public int TotalActivos()
     {
-        int contador = 0;
-        foreach (Usuario usuario in usuarios)
-        {
-            if (usuario.Activo)
-            {
-                contador++;
-            }
-        }
-        return contador;
+        return _repositorio.ObtenerTodos().Count(u => u.Activo);
     }
 
     public int TotalInactivos()
     {
         return TotalUsuarios() - TotalActivos();
+    }
+
+    // ----- Validaciones -----
+
+    private void ValidarUsuario(Usuario usuario)
+    {
+        if (usuario.Documento.Trim() == "")
+        {
+            throw new DatoInvalidoException("El documento no puede estar vacío.");
+        }
+        if (usuario.Nombre.Trim() == "")
+        {
+            throw new DatoInvalidoException("El nombre no puede estar vacío.");
+        }
     }
 }

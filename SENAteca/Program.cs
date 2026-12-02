@@ -1191,6 +1191,26 @@ class Program
         usuarioService.AgregarUsuario(usuario2);
         usuarioService.AgregarUsuario(usuario3);
 
+        
+        // ----- Préstamos (se registran con transacción) -----
+        DateTime hoy = DateTime.Now;
+
+        // Activo: libro 2 al usuario 1, hace 5 días, límite en 2 días
+        Prestamo prestamo1 = new Prestamo(0, libro2.Id, usuario1.Id, hoy.AddDays(-5), hoy.AddDays(2));
+        prestamoService.RegistrarPrestamo(prestamo1);
+
+        // Vencido: libro 4 al usuario 3, hace 20 días, el límite fue hace 6 días
+        Prestamo prestamo2 = new Prestamo(0, libro4.Id, usuario3.Id, hoy.AddDays(-20), hoy.AddDays(-6));
+        prestamoService.RegistrarPrestamo(prestamo2);
+
+        // Devuelto: libro 1 al usuario 1, se registra y luego se devuelve
+        Prestamo prestamo3 = new Prestamo(0, libro1.Id, usuario1.Id, hoy.AddDays(-30), hoy.AddDays(-16));
+        long idPrestamo3 = prestamoService.RegistrarPrestamo(prestamo3);
+        prestamoService.RegistrarDevolucion((int)idPrestamo3);
+
+        // Marca como Vencido los préstamos que ya pasaron su fecha límite
+        prestamoService.ActualizarEstados();
+
     }
         // ==================== MOSTRAR LISTAS ====================
     static void PrintBooks(List<Libro> lista)

@@ -157,7 +157,16 @@ class Program
     static void RegisterBook()
     {
         Console.WriteLine("--- Registrar libro ---");
-        Console.WriteLine("Aquí se registrará un nuevo libro (título, autor, año, categoría).");
+
+        Libro libro = new Libro();
+        libro.Isbn = ReadText("ISBN: ");
+        libro.Titulo = ReadText("Título: ");
+        libro.Autor = ReadText("Autor: ");
+        libro.Anio = ReadOption("Año: ");
+        libro.Categoria = ReadText("Categoría: ");
+
+        long id = libroService.AgregarLibro(libro);
+        Console.WriteLine("Libro registrado con ID: " + id);
         Pause();
     }
 
@@ -308,21 +317,61 @@ class Program
     static void EditBookTitle()
     {
         Console.WriteLine("--- Editar título ---");
-        Console.WriteLine("Aquí se editará el título del libro seleccionado.");
+        int id = ReadOption("Ingrese el ID del libro: ");
+        Libro? libro = libroService.BuscarPorId(id);
+
+        if (libro == null)
+        {
+            Console.WriteLine("No se encontró un libro con el ID: " + id);
+        }
+        else
+        {
+            Console.WriteLine("Título actual: " + libro.Titulo);
+            libro.Titulo = ReadText("Nuevo título: ");
+            libroService.ActualizarLibro(libro);
+            Console.WriteLine("Título actualizado.");
+        }
         Pause();
     }
 
     static void EditBookAuthor()
     {
         Console.WriteLine("--- Editar autor ---");
-        Console.WriteLine("Aquí se editará el autor del libro seleccionado.");
+        int id = ReadOption("Ingrese el ID del libro: ");
+        Libro? libro = libroService.BuscarPorId(id);
+
+        if (libro == null)
+        {
+            Console.WriteLine("No se encontró un libro con el ID: " + id);
+        }
+        else
+        {
+            Console.WriteLine("Autor actual: " + libro.Autor);
+            libro.Autor = ReadText("Nuevo autor: ");
+            libroService.ActualizarLibro(libro);
+            Console.WriteLine("Autor actualizado.");
+        }
         Pause();
     }
 
     static void EditBookYearCategory()
     {
         Console.WriteLine("--- Editar año / categoría ---");
-        Console.WriteLine("Aquí se editará el año y la categoría del libro seleccionado.");
+        int id = ReadOption("Ingrese el ID del libro: ");
+        Libro? libro = libroService.BuscarPorId(id);
+
+        if (libro == null)
+        {
+            Console.WriteLine("No se encontró un libro con el ID: " + id);
+        }
+        else
+        {
+            Console.WriteLine("Año actual: " + libro.Anio + " | Categoría actual: " + libro.Categoria);
+            libro.Anio = ReadOption("Nuevo año: ");
+            libro.Categoria = ReadText("Nueva categoría: ");
+            libroService.ActualizarLibro(libro);
+            Console.WriteLine("Año y categoría actualizados.");
+        }
         Pause();
     }
 

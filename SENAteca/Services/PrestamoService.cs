@@ -1,105 +1,88 @@
 public class PrestamoService
 {
-    // Lista que guarda todos los préstamos del sistema
-    private List<Prestamo> prestamos = new List<Prestamo>();
+    private readonly IPrestamoRepository _repositorio;
 
-    // Agrega un préstamo a la lista
-    public void AgregarPrestamo(Prestamo prestamo)
+    public PrestamoService(IPrestamoRepository repositorio)
     {
-        prestamos.Add(prestamo);
+        _repositorio = repositorio;
     }
 
-    // Devuelve todos los préstamos
+    // ----- Operaciones básicas -----
+
     public List<Prestamo> ObtenerTodos()
     {
-        return prestamos;
+        return _repositorio.ObtenerTodos().ToList();
     }
-        // Busca un préstamo por su Id. Devuelve null si no existe
+
     public Prestamo? BuscarPorId(int id)
     {
-        foreach (Prestamo prestamo in prestamos)
-        {
-            if (prestamo.Id == id)
-            {
-                return prestamo;
-            }
-        }
-        return null;
+        return _repositorio.ObtenerPorId(id);
     }
 
-    // Elimina un préstamo de la lista
     public void EliminarPrestamo(Prestamo prestamo)
     {
-        prestamos.Remove(prestamo);
+        _repositorio.Eliminar(prestamo.Id);
     }
 
-    // Marca como Vencido los préstamos activos cuya fecha límite ya pasó
+    // Marca como Vencido (en la base de datos) los préstamos activos cuya fecha límite ya pasó
     public void ActualizarEstados()
     {
-        foreach (Prestamo prestamo in prestamos)
+        foreach (Prestamo prestamo in _repositorio.ObtenerTodos())
         {
             if (prestamo.Estado == EstadoPrestamo.Activo && prestamo.EstaVencido())
             {
                 prestamo.Estado = EstadoPrestamo.Vencido;
+                _repositorio.Actualizar(prestamo);
             }
         }
     }
-        // Devuelve los préstamos que tengan el estado indicado
+
+    // ----- Búsqueda -----
+
     public List<Prestamo> BuscarPorEstado(EstadoPrestamo estado)
     {
-        List<Prestamo> resultado = new List<Prestamo>();
-        foreach (Prestamo prestamo in prestamos)
-        {
-            if (prestamo.Estado == estado)
-            {
-                resultado.Add(prestamo);
-            }
-        }
-        return resultado;
+        return _repositorio.ObtenerTodos().Where(p => p.Estado == estado).ToList();
     }
-        // Devuelve una copia ordenada por fecha límite (la más próxima primero)
+
+    // ----- Ordenación -----
+
     public List<Prestamo> OrdenarPorFechaLimite()
     {
-        List<Prestamo> copia = new List<Prestamo>(prestamos);
-        copia.Sort((a, b) => a.FechaLimite.CompareTo(b.FechaLimite));
-        return copia;
+        return _repositorio.ObtenerTodos().OrderBy(p => p.FechaLimite).ToList();
     }
 
     // ----- KPIs -----
+
     public int TotalPrestamos()
     {
-        return prestamos.Count;
+        return _repositorio.ObtenerTodos().Count;
     }
 
+    // Estos tres se resuelven con COUNT(*) y ExecuteScalar en el repositorio
     public int TotalActivos()
     {
-        return BuscarPorEstado(EstadoPrestamo.Activo).Count;
+        return (int)_repositorio.ContarPorEstado(EstadoPrestamo.Activo);
     }
 
     public int TotalVencidos()
     {
-        return BuscarPorEstado(EstadoPrestamo.Vencido).Count;
+        return (int)_repositorio.ContarPorEstado(EstadoPrestamo.Vencido);
     }
 
     public int TotalDevueltos()
     {
-        return BuscarPorEstado(EstadoPrestamo.Devuelto).Count;
+        return (int)_repositorio.ContarPorEstado(EstadoPrestamo.Devuelto);
     }
 
-    // Promedio de días de todos los préstamos
     public double PromedioDiasPrestamo()
     {
-        if (prestamos.Count == 0)
+        List<Prestamo> lista = ObtenerTodos();
+
+        if (lista.Count == 0)
         {
             return 0;
         }
 
-        int suma = 0;
-        foreach (Prestamo prestamo in prestamos)
-        {
-            suma += prestamo.DiasTranscurridos();
-        }
-
-        return (double)suma / prestamos.Count;
+        return lista.Average(p => p.DiasTranscurridos());
     }
 }

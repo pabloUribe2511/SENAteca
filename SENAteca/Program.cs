@@ -13,7 +13,7 @@ class Program
 
     static LibroService libroService = new LibroService(libroRepository);
     static UsuarioService usuarioService = new UsuarioService(usuarioRepository);
-    static PrestamoService prestamoService = new PrestamoService();   // se cambia en el commit 4
+    static PrestamoService prestamoService = new PrestamoService(prestamoRepository);
 
        static void Main(string[] args)
     {
@@ -24,6 +24,7 @@ class Program
         try
         {
             database.Initialize();
+            prestamoService.ActualizarEstados();   // marca como vencidos los préstamos que ya pasaron su fecha límite
         }
         catch (SqliteException ex)
         {
@@ -1047,60 +1048,7 @@ class Program
 
         Pause();
     }
-        // ==================== DATOS DE PRUEBA PARA LOS SERVICIOS ====================
-    static void LoadSampleData()
-    {
-        DateTime hoy = DateTime.Now;
 
-        // ----- Libros -----
-        Libro libro1 = new Libro(1, "Cien años de soledad", "Gabriel García Márquez", 1967, "Novela");
-        libro1.Isbn = "978-0001";
-        Libro libro2 = new Libro(2, "El principito", "Antoine de Saint-Exupéry", 1943, "Fábula");
-        libro2.Isbn = "978-0002";
-        libro2.Disponible = false;   // prestado
-        Libro libro3 = new Libro(3, "Don Quijote de la Mancha", "Miguel de Cervantes", 1605, "Novela");
-        libro3.Isbn = "978-0003";
-        Libro libro4 = new Libro(4, "Rayuela", "Julio Cortázar", 1963, "Novela");
-        libro4.Isbn = "978-0004";
-        libro4.Disponible = false;   // prestado
-        Libro libro5 = new Libro(5, "El amor en los tiempos del cólera", "Gabriel García Márquez", 1985, "Novela");
-        libro5.Isbn = "978-0005";
-
-        libroService.AgregarLibro(libro1);
-        libroService.AgregarLibro(libro2);
-        libroService.AgregarLibro(libro3);
-        libroService.AgregarLibro(libro4);
-        libroService.AgregarLibro(libro5);
-
-        // ----- Usuarios -----
-        Usuario usuario1 = new Usuario(1, "Juan Pablo Uribe", "1001234567", "juan@correo.com");
-        Usuario usuario2 = new Usuario(2, "María Gómez", "1007654321", "maria@correo.com");
-        usuario2.Activo = false;   // inactivo
-        Usuario usuario3 = new Usuario(3, "Carlos Pérez", "1009998887", "carlos@correo.com");
-
-        usuarioService.AgregarUsuario(usuario1);
-        usuarioService.AgregarUsuario(usuario2);
-        usuarioService.AgregarUsuario(usuario3);
-
-        // ----- Préstamos -----
-        // Activo: libro 2 al usuario 1, hace 5 días, límite en 2 días
-        Prestamo prestamo1 = new Prestamo(1, 2, 1, hoy.AddDays(-5), hoy.AddDays(2));
-
-        // Vencido: libro 4 al usuario 3, hace 20 días, el límite fue hace 6 días
-        Prestamo prestamo2 = new Prestamo(2, 4, 3, hoy.AddDays(-20), hoy.AddDays(-6));
-
-        // Devuelto: libro 1 al usuario 2, devuelto hace 20 días
-        Prestamo prestamo3 = new Prestamo(3, 1, 2, hoy.AddDays(-30), hoy.AddDays(-16));
-        prestamo3.Estado = EstadoPrestamo.Devuelto;
-        prestamo3.FechaDevolucion = hoy.AddDays(-20);
-
-        prestamoService.AgregarPrestamo(prestamo1);
-        prestamoService.AgregarPrestamo(prestamo2);
-        prestamoService.AgregarPrestamo(prestamo3);
-        // Marca como Vencido los préstamos que ya pasaron su fecha límite
-        prestamoService.ActualizarEstados();
-    }
-    
         // ==================== MOSTRAR LISTAS ====================
     static void PrintBooks(List<Libro> lista)
     {

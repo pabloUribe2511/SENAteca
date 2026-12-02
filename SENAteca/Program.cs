@@ -427,10 +427,16 @@ class Program
     static void RegisterUser()
     {
         Console.WriteLine("--- Registrar usuario ---");
-        Console.WriteLine("Aquí se registrará un nuevo usuario (nombre, documento, contacto).");
+
+        Usuario usuario = new Usuario();
+        usuario.Nombre = ReadText("Nombre: ");
+        usuario.Documento = ReadText("Documento: ");
+        usuario.Contacto = ReadText("Contacto: ");
+
+        long id = usuarioService.AgregarUsuario(usuario);
+        Console.WriteLine("Usuario registrado con ID: " + id);
         Pause();
     }
-
     static void ListUsers()
     {
         Console.WriteLine("--- Listar usuarios ---");
@@ -502,21 +508,67 @@ class Program
     static void EditUserName()
     {
         Console.WriteLine("--- Editar nombre ---");
-        Console.WriteLine("Aquí se editará el nombre del usuario seleccionado.");
+        int id = ReadOption("Ingrese el ID del usuario: ");
+        Usuario? usuario = usuarioService.BuscarPorId(id);
+
+        if (usuario == null)
+        {
+            Console.WriteLine("No se encontró un usuario con el ID: " + id);
+        }
+        else
+        {
+            Console.WriteLine("Nombre actual: " + usuario.Nombre);
+            usuario.Nombre = ReadText("Nuevo nombre: ");
+            usuarioService.ActualizarUsuario(usuario);
+            Console.WriteLine("Nombre actualizado.");
+        }
         Pause();
     }
 
     static void EditUserContact()
     {
         Console.WriteLine("--- Editar contacto ---");
-        Console.WriteLine("Aquí se editará el contacto del usuario seleccionado.");
+        int id = ReadOption("Ingrese el ID del usuario: ");
+        Usuario? usuario = usuarioService.BuscarPorId(id);
+
+        if (usuario == null)
+        {
+            Console.WriteLine("No se encontró un usuario con el ID: " + id);
+        }
+        else
+        {
+            Console.WriteLine("Contacto actual: " + usuario.Contacto);
+            usuario.Contacto = ReadText("Nuevo contacto: ");
+            usuarioService.ActualizarUsuario(usuario);
+            Console.WriteLine("Contacto actualizado.");
+        }
         Pause();
     }
 
     static void ToggleUserActiveStatus()
     {
         Console.WriteLine("--- Activar / desactivar usuario ---");
-        Console.WriteLine("Aquí se cambiará el estado del usuario (activo o inactivo).");
+        int id = ReadOption("Ingrese el ID del usuario: ");
+        Usuario? usuario = usuarioService.BuscarPorId(id);
+
+        if (usuario == null)
+        {
+            Console.WriteLine("No se encontró un usuario con el ID: " + id);
+        }
+        else
+        {
+            usuario.Activo = !usuario.Activo;   // si estaba activo pasa a inactivo, y al revés
+            usuarioService.ActualizarUsuario(usuario);
+
+            if (usuario.Activo)
+            {
+                Console.WriteLine("El usuario " + usuario.Nombre + " ahora está ACTIVO.");
+            }
+            else
+            {
+                Console.WriteLine("El usuario " + usuario.Nombre + " ahora está INACTIVO.");
+            }
+        }
         Pause();
     }
 

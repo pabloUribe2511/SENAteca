@@ -145,5 +145,88 @@ public class PrestamoRepository : IPrestamoRepository
 
         prestamo.Estado = Enum.Parse<EstadoPrestamo>(reader.GetString(6));
         return prestamo;
+
+    }
+
+        // Inserta el préstamo y marca el libro como no disponible, todo en UNA transacción
+    public long RegistrarPrestamo(Prestamo prestamo)
+    {
+        using SqliteConnection connection = _database.GetConnection();
+        using SqliteTransaction transaction = connection.BeginTransaction();
+
+        try
+        {
+            // 1. Insertar el préstamo
+            using SqliteCommand insertar = connection.CreateCommand();
+            insertar.Transaction = transaction;
+            insertar.CommandText = @"
+                INSERT INTO prestamos (libro_id, usuario_id, fecha_prestamo, fecha_limite, fecha_devolucion, estado)
+                VALUES ($libroId, $usuarioId, $fechaPrestamo, $fechaLimite, $fechaDevolucion, $estado)
+                RETURNING id;";
+            AgregarParametros(insertar, prestamo);
+            long id = Convert.ToInt64(insertar.ExecuteScalar());
+
+            // 2. Marcar el libro como no disponible
+            using SqliteCommand actualizar = connection.CreateCommand();
+            actualizar.Transaction = transaction;
+            actualizar.CommandText = "UPDATE libros SET disponible = 0 WHERE id = $libroId;";
+            actualizar.Parameters.AddWithValue("$libroId", prestamo.IdLibro);
+            actualizar.ExecuteNonQuery();
+
+            // Si los dos pasos salieron bien, se confirman juntos
+            transaction.Commit();
+            return id;
+        }
+        catch
+        {
+            // Si algo falla, no se aplica ninguno de los dos cambios
+            transaction.Rollback();
+            throw;
+        }
+    }
+
+    // Marca el préstamo como devuelto y el libro como disponible, en UNA transacción
+    public bool RegistrarDevolucion(long prestamoId)
+    {
+        using SqliteConnection connection = _database.GetConnection();
+        using SqliteTransaction transaction = connection.BeginTransaction();
+
+        try
+        {
+            // 1. Actualizar el préstamo y obtener el ID del libro (RETURNING libro_id)
+            using SqliteCommand actualizarPrestamo = connection.CreateCommand();
+            actualizarPrestamo.Transaction = transaction;
+            actualizarPrestamo.CommandText = @"
+                UPDATE prestamos
+                SET estado = $estadoDevuelto, fecha_devolucion = $fecha
+                WHERE id = $id AND estado <> $estadoDevuelto
+                RETURNING libro_id;";
+            actualizarPrestamo.Parameters.AddWithValue("$estadoDevuelto", EstadoPrestamo.Devuelto.ToString());
+            actualizarPrestamo.Parameters.AddWithValue("$fecha", DateTime.Now.ToString("s"));
+            actualizarPrestamo.Parameters.AddWithValue("$id", prestamoId);
+            object? libroId = actualizarPrestamo.ExecuteScalar();
+
+            // Si no devolvió nada, el préstamo no existe o ya estaba devuelto
+            if (libroId == null)
+            {
+                transaction.Rollback();
+                return false;
+            }
+
+            // 2. Marcar el libro como disponible
+            using SqliteCommand actualizarLibro = connection.CreateCommand();
+            actualizarLibro.Transaction = transaction;
+            actualizarLibro.CommandText = "UPDATE libros SET disponible = 1 WHERE id = $libroId;";
+            actualizarLibro.Parameters.AddWithValue("$libroId", Convert.ToInt64(libroId));
+            actualizarLibro.ExecuteNonQuery();
+
+            transaction.Commit();
+            return true;
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
     }
 }

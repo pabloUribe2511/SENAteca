@@ -79,6 +79,7 @@ public class Database
         command.ExecuteNonQuery();
     }
 
+
         // Borra todos los registros (primero los préstamos, por las claves foráneas)
     public void ReiniciarDatos()
     {
@@ -94,4 +95,4 @@ public class Database
     }
 }
 
-//base de datos
+

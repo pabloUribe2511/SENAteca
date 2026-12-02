@@ -13,7 +13,7 @@ class Program
 
     static LibroService libroService = new LibroService(libroRepository);
     static UsuarioService usuarioService = new UsuarioService(usuarioRepository);
-    static PrestamoService prestamoService = new PrestamoService(prestamoRepository);
+    static PrestamoService prestamoService = new PrestamoService(prestamoRepository, libroRepository, usuarioRepository);
 
        static void Main(string[] args)
     {

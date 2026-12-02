@@ -1157,7 +1157,8 @@ class Program
 
         if (ConfirmResetData())
         {
-            Console.WriteLine("Aquí se reiniciarán todos los datos del sistema.");
+            database.ReiniciarDatos();
+            Console.WriteLine("Se eliminaron todos los libros, usuarios y préstamos.");
         }
         else
         {
